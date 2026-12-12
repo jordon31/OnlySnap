@@ -1,0 +1,8 @@
+{
+    "comments": {
+        "download_directory": "Absolute output folder for creator subfolders. Leave empty to use Profiles/Patreon. Existing files are not moved."
+    },
+    "settings": {
+        "download_directory": ""
+    }
+}

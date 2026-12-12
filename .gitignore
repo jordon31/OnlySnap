@@ -1,5 +1,22 @@
-Profiles*
-Cache*
-Configs/OnlyFans/Auth.json
-Configs/OnlyFans/Config.json
-Configs/OnlyFans/user_id_cache.txt
+# Local sessions and browser profiles
+Site/Configs/*/Auth.json
+Site/Configs/*/Config.json
+Site/Configs/*/user_id_cache.txt
+Site/Configs/*/.onlysnap-*.tmp
+Site/Cache/
+.onlysnap/
+
+# Downloaded content and executable dependencies
+Profiles/
+downloads/
+dmr/
+Site/dmr/
+
+# Runtime output
+*.log
+download_log.txt
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/

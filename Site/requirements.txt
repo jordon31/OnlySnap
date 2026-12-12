@@ -4,3 +4,4 @@ colorama
 pywidevine
 pillow
 curl_cffi
+playwright; sys_platform == "win32"

@@ -1,283 +1,130 @@
-**Yoooo 3 years** 
+# OnlySnap
 
-**OnlySnap** — the easiest OnlyFans & Patreon downloader out there. No cap.
+[![OnlySnap on GitHub](docs/github.svg)](https://github.com/jordon31/OnlySnap)
+[![Join the OnlySnap Telegram group](docs/telegram.svg)](https://t.me/OnlySnap0)
 
-Full **TUI** (Terminal User Interface). No more sweating over `cmd` commands or typing manual inputs.
-You can literally **CLICK** on stuff now.
+OnlySnap saves posts from OnlyFans and Patreon to your computer. The new dashboard puts both platforms in one browser tab. Pick a few creators, start a download and follow the queue as it runs.
 
-Other tools require a PhD in coding to run; this one is built different. **EZ.** No complex garbage, just click and download.
+Windows opens the dashboard by default. On macOS and Linux you can open the same dashboard or use the terminal, including over SSH.
 
----
+[What's new](CHANGELOG.md) · [Windows](#windows) · [macOS and Linux](#macos-and-linux) · [Connect an account](#connect-an-account) · [Manual setup and cookies](#manual-setup-and-cookies) · [Full scans](#why-did-i-get-a-full-scan) · [Developer checks](tests/README.md)
 
-## 🚀 HOW TO START
+## Meet the new dashboard
 
-### Requirements
+Use the sidebar to switch between **OnlyFans** and **Patreon**. If you select a few creators on OnlyFans and then go over to Patreon, your selection will still be there when you come back.
 
-- **Python 3.10+** required
-- **pip** (comes with Python)
+### Find the creators you want
 
-### Windows
+Press `/` to jump to search. You can look up a name or username, or use the **Paid**, **Free** and **Trial** filters to narrow down the list. The checkbox at the top selects everyone currently visible. Switch the filter to **Selected** to review your picks before you click **Download selected**.
 
-1. Double-click **`!RUN.bat`**
+The **Trial OnlyFans** tab has its own search. Pick a creator and click **Check trial** to see the details. You'll get a separate confirmation before you subscribe.
 
-### Linux / macOS
+### Follow a download
 
-**macOS — FIRST TIME SETUP (required):**
+Open **Downloads** to see the current creator, their place in the queue and the progress bar. You can stop the job with **Stop operation**. If you want to read an earlier message in the **Activity log**, turn off **Follow latest** so the page stops scrolling as new messages arrive.
 
-Before running `run.sh`, remove the macOS quarantine flag or the system will block the scripts:
+Once the queue stops, you can select an earlier job under **Recent activity** to read its log or use **Open folder** to go straight to the files. The list lasts for the current session. Each job remembers where it saved the files, even if you change the download folder later.
+
+### Make it yours
+
+In **Preferences**, choose the light **Daylight** theme or the dark **Midnight** theme. You can also give OnlyFans and Patreon separate download folders. Folder changes save automatically. For other download settings, click **Save preferences**.
+
+## Windows
+
+1. Install **Python 3.10 or newer** with pip. Tick **Add python.exe to PATH** during setup.
+2. Double-click `!RUN.bat`. If the browser doesn't open, copy the local address from the launcher.
+3. If a media tool is missing or broken, OnlySnap opens **Tools & setup** for you. Click **Install missing tools**, then check **Application dependencies** on the same page. Working copies in `dmr`, `Site/dmr` or your system PATH are kept.
+4. Choose **OnlyFans** or **Patreon**, then [connect your account](#connect-an-account). On Windows, **Open login window** is the easiest way to sign in.
+5. In **Creators**, select who you want to download from and click **Download selected**.
+
+Keep the launcher open while you use OnlySnap. Press **Ctrl+C** there to shut it down. Closing the browser tab leaves it running.
+
+## macOS and Linux
+
+You'll need Bash and Python 3.10 or newer with `venv` support. Open a terminal in the OnlySnap folder and run
 
 ```bash
-xattr -r -d com.apple.quarantine /Users/$(whoami)/Downloads/OnlySnap-main
+bash './!RUN_LINUX-MAC.sh'
 ```
 
-> ⚠️ Replace `OnlySnap-main` with your actual folder name if you renamed it.
+The first time, choose **2** to install packages in the project's `.venv`, then **3** to check the media tools. Choose **1** to start OnlySnap. If a tool still needs attention, the terminal shows its name and tells you when manual setup is needed.
 
-Then:
+Follow the sign-in prompts for your platform. If a session expires, choose **Refresh OnlyFans session** or **Refresh Patreon session** from the main menu.
 
-```bash
-chmod +x run.sh
-./run.sh
-```
-Same menu, same options. Works on Ubuntu, Fedora, Arch, macOS (Intel + Apple Silicon).
+**Option 4** adds the `onlysnap`, `onlyfans` and `patreon` commands. Open a new terminal to use them. If you move the folder or installed the shortcuts with an older launcher, run option 4 again.
 
-📺 Video tutorial: [YouTube](https://youtu.be/dQw4w9WgXcQ)
+Prefer the dashboard? Run `bash './!RUN_LINUX-MAC.sh' --web` and see [Manual setup and cookies](#manual-setup-and-cookies). The separate login window is available on Windows only.
 
----
+### OnlyFans keyboard shortcuts
 
-## 🎛️ THE LAUNCHER
+Use the arrow keys to highlight a creator and **Enter** to select them.
 
-### Windows (`!RUN.bat`)
-
-| Option | What it does |
+| Key | Action |
 | --- | --- |
-| **1) Run OnlySnap** | Opens the main TUI hub |
-| **2) Install Requirements** | `pip install -r Site\requirements.txt` — installs all dependencies |
-| **3) Install DRM Tools** | Downloads FFmpeg, MP4Decrypt, N_m3u8DL-RE into `dmr/` folder |
-| **4) Add to PATH** | Creates `onlyfans`, `patreon`, `onlysnap` commands usable from any folder |
+| **F2** | Open settings. Press **F2** again to save or **Esc** to cancel. |
+| **F5** | Refresh the creator list. |
+| **F6** | Toggle a full scan for the next download only. |
+| **F8** | Start downloading. |
+| **F9** | Stop after the current request finishes. |
 
-### Linux / macOS (`run.sh`)
+## Connect an account
 
-Same 4 options. DRM tools are installed via:
-- **macOS**: Homebrew (auto-installs Brew if missing) + GitHub releases
-- **Linux**: `apt`/`dnf`/`pacman`/`apk` for FFmpeg + binary downloads for the rest
+Choose **OnlyFans** or **Patreon** in the sidebar, then open **Connections**. The sign-in options and help panel change with the platform you select.
 
----
+### Browser login on Windows
 
-## 🍎 macOS — KNOWN ISSUE (IMPORTANT)
+1. Select **Browser login**. You can leave **Login browser** on the recommended option or choose an available browser.
+2. Click **Open login window**. This opens a separate browser profile for OnlySnap. If you're already signed in there, check that it's the account you want.
+3. Sign in on the platform's own website and complete any checks it asks for. OnlySnap closes the login window when it finishes and starts loading your creators.
+4. Go to **Creators**. If your list hasn't loaded yet, click **Check session & load**.
 
-On macOS, **auto cookie scraping does NOT work** for OnlyFans and Patreon.
+To use another account, choose **Switch account** instead. This leaves your everyday browser alone. If you cancel before the new login succeeds, OnlySnap keeps the previous saved session.
 
-**Why?** macOS ships with **LibreSSL** instead of OpenSSL. This creates a different TLS fingerprint that Cloudflare (which protects both sites) identifies as a bot. When Playwright opens the browser or the script makes API calls, Cloudflare **invalidates your session immediately** — logging you out.
+### Manual setup and cookies
 
-**The fix:** On macOS, the app automatically uses **clipboard mode** instead of Playwright. You copy headers from DevTools and paste them. It's a few extra seconds but your cookies stay alive.
+On macOS, Linux and servers, the dashboard uses the manual connection screen. It's also available on Windows under **Connections → Paste manually**. Look for the **Manual cookie setup** panel on that page.
 
-> ℹ️ This issue does NOT affect **Windows** or **Linux** — auto-scrape works normally on those platforms.
+These are the same account pages linked in the app. Use them to check which account you're signed in to.
 
-### OnlyFans — Manual Cookie Setup (macOS)
+| Platform | Website | Account page |
+| --- | --- | --- |
+| OnlyFans | [OnlyFans](https://onlyfans.com/) | [OnlyFans Chats](https://onlyfans.com/my/chats/) |
+| Patreon | [Patreon](https://www.patreon.com/) | [Patreon Messages](https://www.patreon.com/messages/?mode=user&tab=chats) |
 
-1. Open **https://onlyfans.com/my/chats/** in your browser
-2. Press **Cmd+Option+I** to open DevTools → go to the **Network** tab
-3. Refresh the page (**Cmd+R**)
-4. Find the request: `onlyfans.com/api2/v2/chats?limit=10&...`
-5. Click it → select the **Headers** tab
-6. Select **ALL** the headers text and copy (**Cmd+C**)
-7. Run the script — it will prompt you to press **ENTER** after copying
+**Keep session cookies private.** They can give someone access to your account. Leave them out of screenshots, bug reports and GitHub issues. Never send anyone your saved session files.
 
-### Patreon — Manual Cookie Setup (macOS)
+### If your creators don't load
 
-1. Open **https://www.patreon.com/messages/?mode=user&tab=chats** in your browser
-2. Press **Cmd+Option+I** to open DevTools → go to the **Network** tab
-3. Refresh the page (**Cmd+R**)
-4. Find the request: `patreon.com/_next/data/.../messages.json?mode=user&tab=chats`
-5. Click it → select the **Headers** tab
-6. Select **ALL** the headers text and copy (**Cmd+C**)
-7. Run the script — it will prompt you to press **ENTER** after copying
+- **Session saved but not checked** means OnlySnap still needs to confirm access. Open **Creators** and choose **Check session & load**.
+- **Session expired** means it's time to reconnect. Use **Reconnect** in the dashboard. In the terminal, return to the main menu and choose **Refresh OnlyFans session** or **Refresh Patreon session**.
+- **Verification required** means you need to finish the check on [OnlyFans](https://onlyfans.com/). Come back to **Connections** and click **Check again**.
 
----
+To disconnect an account, open **Connections**, click **Remove** next to the platform and confirm with **Remove session**. Your downloaded files stay where they are. If you also want to sign out of the website in your regular browser, use the site's account menu.
 
-## 🔑 AUTO COOKIE SCRAPE (DO THIS FIRST!)
+## Why did I get a full scan?
 
-No more manual copy-paste of cookies. The app **auto-scrapes your browser session** directly.
+Each OnlyFans account has its own list of posts for each creator. Two accounts can see different posts, so the first run with a second account may scan the whole profile. Switch back to the first account and OnlySnap can use its saved list again.
 
-> ⚠️ **macOS users:** Auto-scrape is disabled on macOS due to Cloudflare TLS detection. See the [macOS section above](#-macos--known-issue-important) for the manual clipboard method.
+**A full scan checks the post list.** OnlySnap checks the files on disk separately. If you deleted two videos, select the same download folder and run that creator again. With the same naming settings, OnlySnap can skip the files you kept and download the two missing videos if your account still has access.
 
-### How it works
+On later runs, OnlySnap usually checks just the newest posts when the media count goes up. It checks the full history again if the numbers don't add up or on the first run after seven days. You can change that interval with **F2** in the OnlyFans terminal.
 
-1. Open OnlySnap → Select **OnlyFans** or **Patreon**
-2. The cookie scraper launches **your actual browser** (with your logged-in profile)
-3. It opens the site, grabs cookies automatically, and saves them to `Auth.json`
-4. **Done.** No DevTools, no manual JSON editing.
+To check everything now, tick **Rescan all posts** before clicking **Download selected**, or press **F6** in the terminal. The activity log tells you which scan ran and why.
 
-### Supported Browsers (auto-detected)
+## Where are my files?
 
-| Browser | Windows | macOS | Linux |
-| --- | --- | --- | --- |
-| **Chrome** | ✅ | ✅ | ✅ |
-| **Brave** | ✅ | ✅ | ✅ |
-| **Edge** | ✅ | ✅ | ✅ |
-| **Opera** | ✅ | ✅ | — |
-| **Opera GX** | ✅ | — | — |
-| **Firefox** | ✅ | ✅ | ✅ |
-| **Vivaldi** | ✅ | ✅ | ✅ |
-| **Safari** | — | ❌ (not supported by Playwright) | — |
+The default folders are `Profiles/OnlyFans/` and `Profiles/Patreon/`. Click **Open folder** under **Downloads** to go straight to a creator's files on the computer running OnlySnap.
 
-> ⚠️ **Important:** The browser must be **fully closed** before running the cookie scrape. The scraper opens your real profile — it can't share the lock with an already-open browser.
+Changing **Preferences → Download folder** leaves your existing files in place. If you pick an empty folder, OnlySnap may download them again.
 
-### Headless / Server Mode (Linux without GUI)
+On a desktop, **Open folder** uses Explorer, Finder or your Linux file manager. If you're working over SSH, you can use the path shown under **Download folders**.
 
-If you're on a Linux server with no desktop, the auto-scrape detects it automatically and switches to **clipboard mode** — same process as macOS (see [manual cookie setup above](#onlyfans--manual-cookie-setup-macos)).
+## Privacy
 
-### Manual Clipboard Mode (Fallback)
+The dashboard runs on `127.0.0.1`. OnlySnap stores sign-in details in the project folder. Downloads that require DRM can send session information to an external DRM service. Keep your session files, browser profiles and logs private.
 
-If auto-scrape doesn't work on any platform, use **Option [2] Clipboard** in the cookie manager. The process is the same as the [macOS cookie setup](#-macos--known-issue-important) — copy headers from DevTools and the script reads them from your clipboard.
-
-You can also run the cookie scripts directly:
-
-```bash
-python Site/cookie-onlyfans.py   # OnlyFans cookie manager
-python Site/cookie-patreon.py    # Patreon cookie manager
-```
-
----
-
-## 🛤️ PATH COMMANDS (Option 4)
-
-Run **Option 4** in the launcher to register global commands:
-
-```
-onlyfans    → Launches OnlyFans scraper from anywhere
-patreon     → Launches Patreon scraper from anywhere
-onlysnap    → Launches the main hub from anywhere
-```
-
-### How it works
-
-- **Windows:** Creates wrapper `.bat` files in `%USERPROFILE%\.onlysnap\bin\` and adds it to your `PATH`
-- **Linux/macOS:** Creates wrapper scripts in `~/.onlysnap/bin/` and adds it to your `~/.bashrc` / `~/.zshrc` / `fish config`
-
-### If you move the folder
-
-Just re-run **Option 4**. It rewrites the wrapper scripts with the new paths. Works across drives too.
-
-> 💡 Open a **new terminal** after running Option 4 for the first time — the PATH update won't apply to the current session.
- ----------
- --- Example
- <a href="https://postimg.cc/SX6PR85Y" target="_blank">
-  <img src="https://i.postimg.cc/yNtCfyyj/example.gif" alt="Registrazione">
-</a>
-
----
-
-## ⚙️ SETTINGS (STOP EDITING JSON FILES)
-
-You don't need to touch `Config.json` like a caveman anymore. 
-
-Inside the app, there is a **[SETTINGS]** button. Click it.
-**BIG NEWS:** Everything you change is **AUTO-SAVED IN REAL-TIME**. No "Save" button, no "I forgot to click apply". You type, it saves. Period.
-
-| Setting | Translation for Dummies |
-| --- | --- |
-| **Custom Filename** | Add your branding (es. `@MyChannel`). Leave empty for original IDs. |
-| **Watermark Text** | Type your text. It adds a sleek, dynamic watermark on every photo. |
-| **Month Names** | `true` = "January", `false` = Numbers. Aesthetic choice. |
-| **No Year Folders** | If `true`, it dumps everything in one place. Chaotic evil. |
-| **Skip Highlights Covers** | Saves space. Who looks at covers anyway? |
-| **Disable Text Files** | `true` = Only Media. `false` = Includes a `.txt` with the post caption. |
-| **Download Tagged** | Downloads SPAM/ADS (#ad). Keep it `false` unless you love commercials. |
-| **Workers (Threads)** | Speed. Default is 5. High values = Fast, but don't fry your CPU. |
-
----
-
-## ⚠️ ATTENTION: FILENAME LOGIC
-
-Read this or don't complain later.
-The script checks if a file exists by its **Name**.
-
-* If you set a **Custom Filename Prefix** (e.g., `MyStore_12345.jpg`), the script saves it like that.
-* If you later **DELETE** the prefix or change it, the script will look for `12345.jpg`, won't find it, and **WILL DOWNLOAD EVERYTHING AGAIN**.
-
----
-
-## ❤️ PATREON: SPAM LIKE (Bonus Feature)
-
-Auto-like all posts from a creator on Patreon.
-
-### Setup
-
-The SPAM LIKE button only appears if you have a valid **CSRF token** in your Auth.json:
-
-1. Open Patreon in your browser → **F12** → **Network** tab
-2. Click the ❤️ like button on any post
-3. Find the **POST** request to `/api/posts/.../likes`
-4. In **Request Headers**, copy the value of `x-csrf-signature`
-5. Paste it in `Site/Configs/Patreon/Auth.json`:
-
-```json
-{
-    "user-agent": "...",
-    "cookie": "...",
-    "x-csrf-signature": "paste_your_token_here"
-}
-```
-
-6. Restart Patreon → The **SPAM LIKE** button appears
-
-### How it works
-
-- Fetches all posts from the selected creator
-- Skips locked posts (higher tier) and already-liked posts
-- Likes at ~150 posts/min with built-in delay between requests
-- If Patreon rate-limits you (429), the script stops immediately
-
----
-
-## 📸 SMART WATERMARK
-
-We added a high-end **Auto-Marker** for photos.
-
-* **Dynamic Sizing:** It detects the photo resolution and adapts the text size so it's never too big or too small.
-* **Elegant Design:** White text, subtle shadow, and a semi-transparent dark background in the bottom-left corner.
-* **How to use:** Just put your text in Settings. If you want a specific vibe, drop your favorite `.ttf` font into the main folder.
-
----
-
-## 🔄 AUTO UPDATE CHECK
-
-Both **OnlyFans.py** and **Patreon.py** automatically check for updates on startup by comparing your local version with the latest on GitHub. If a new version is available, you'll see a notification in the TUI.
-
----
-
-## 📁 PROJECT STRUCTURE
-
-```
-OnlySnap-main/
-├── OnlySnap.py          # Main TUI hub
-├── !RUN.bat             # Windows launcher
-├── run.sh               # Linux/macOS launcher
-├── Site/
-│   ├── OnlyFans.py      # OnlyFans downloader TUI
-│   ├── Patreon.py        # Patreon downloader TUI
-│   ├── cookie-onlyfans.py  # Auto cookie scraper (OnlyFans)
-│   ├── cookie-patreon.py   # Auto cookie scraper (Patreon)
-│   ├── requirements.txt    # Python dependencies
-│   ├── Configs/
-│   │   ├── OnlyFans/
-│   │   │   ├── Auth.json    # Cookies & headers
-│   │   │   └── Config.json  # Download settings
-│   │   └── Patreon/
-│   │       ├── Auth.json    # Cookies, headers & CSRF token
-│   │       └── Config.json  # Download settings
-│   └── dmr/               # DRM tools (FFmpeg, mp4decrypt, N_m3u8DL-RE)
-└── downloads/             # Your downloaded content
-```
-
----
+If OnlyFans asks you to verify your age, complete the check on OnlyFans. Only save content you have permission to download.
 
 ## 🔧 EXTRAS
 
-* **Telegram:** [https://t.me/OnlySnap0](https://t.me/OnlySnap0)
-* **Credits:** Me. I built this while you were sleeping.
-* **Bugs:** It works on my machine. (any problem / suggestion open issues)
-* **Disclaimer:** For educational purposes only (wink wink).
-
-OnlyFans Scrape - Scrape OnlyFans - Patreon Scrape - Scrape Patreon
+- **Telegram** · [https://t.me/OnlySnap0](https://t.me/OnlySnap0)

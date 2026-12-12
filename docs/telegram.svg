@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="130" height="36" role="img" aria-label="Telegram">
+  <rect width="100%" height="100%" rx="7" fill="#0077ac"/>
+  <path fill="#fff" transform="translate(12 8) scale(.83333)" d="M2.1 10.8 20.7 3c1.3-.5 2 .3 1.7 1.8l-3.2 15c-.2 1.2-1 1.5-2 .8l-6.3-4.7c-.8-.6-.8-1-.1-1.7l7-6.4c.5-.5.1-.7-.5-.3l-9.6 6.1c-.6.4-1.1.4-1.8.2l-3.8-1.2c-1.3-.4-1.3-1.2 0-1.8Z"/>
+  <text x="40" y="23" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="600" fill="#fff">Telegram</text>
+</svg>

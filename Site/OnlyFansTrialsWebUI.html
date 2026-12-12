@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OnlySnap · Free Trials</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --base: #11101a;
+      --surface: #191724;
+      --overlay: #26233a;
+      --muted: #6e6a86;
+      --subtle: #908caa;
+      --text: #e0def4;
+      --love: #eb6f92;
+      --gold: #f6c177;
+      --rose: #ebbcba;
+      --pine: #31748f;
+      --foam: #9ccfd8;
+      --iris: #c4a7e7;
+      --line: rgba(196,167,231,.2);
+      --shadow: 0 22px 55px rgba(0,0,0,.34);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--base); color: var(--text); }
+    body {
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at 12% -5%, rgba(196,167,231,.16), transparent 34rem),
+        radial-gradient(circle at 92% 0%, rgba(49,116,143,.17), transparent 30rem),
+        var(--base);
+    }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    .app { min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+    .topbar {
+      position: sticky; top: 0; z-index: 20;
+      display: flex; align-items: center; gap: 18px;
+      min-height: 76px; padding: 14px 24px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(17,16,26,.86); backdrop-filter: blur(16px);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: max-content; }
+    .mark {
+      width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center;
+      background: linear-gradient(135deg, var(--love), var(--iris));
+      color: #191724; font-weight: 900; box-shadow: 0 10px 24px rgba(235,111,146,.2);
+    }
+    .brand h1 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
+    .brand p { margin: 2px 0 0; color: var(--subtle); font-size: 12px; }
+    .search-wrap { position: relative; flex: 1; max-width: 720px; margin-left: auto; }
+    .search-wrap svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--subtle); }
+    #search {
+      width: 100%; height: 46px; padding: 0 16px 0 43px;
+      border: 1px solid var(--line); border-radius: 14px;
+      color: var(--text); background: rgba(38,35,58,.72); outline: none;
+      transition: border-color .18s, box-shadow .18s;
+    }
+    #search:focus { border-color: var(--iris); box-shadow: 0 0 0 3px rgba(196,167,231,.11); }
+    .ghost, .primary, .danger {
+      min-height: 42px; border-radius: 12px; padding: 0 16px; border: 1px solid var(--line);
+      color: var(--text); background: var(--overlay); font-weight: 700;
+    }
+    .ghost:hover { border-color: var(--iris); }
+    .primary { border: 0; color: #101820; background: linear-gradient(135deg, var(--foam), var(--pine)); }
+    .primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .primary:disabled, .ghost:disabled { cursor: wait; opacity: .55; transform: none; }
+    .shell { display: grid; grid-template-columns: minmax(0, 1fr) 380px; min-height: 0; }
+    .catalog { min-width: 0; padding: 24px; }
+    .summary {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      margin-bottom: 18px;
+    }
+    .summary h2 { margin: 0; font-size: 20px; }
+    .summary p { margin: 5px 0 0; color: var(--subtle); font-size: 13px; }
+    .local-pill {
+      border: 1px solid rgba(156,207,216,.28); color: var(--foam); background: rgba(49,116,143,.14);
+      border-radius: 999px; padding: 7px 11px; font-size: 11px; font-weight: 800; letter-spacing: .08em;
+    }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 14px;
+    }
+    .card {
+      position: relative; display: grid; grid-template-columns: 76px minmax(0,1fr); gap: 14px;
+      min-height: 112px; padding: 17px; overflow: hidden;
+      border: 1px solid var(--line); border-radius: 18px;
+      background: linear-gradient(145deg, rgba(38,35,58,.9), rgba(25,23,36,.92));
+      box-shadow: 0 12px 34px rgba(0,0,0,.16);
+      transition: transform .18s, border-color .18s, background .18s;
+      text-align: left; color: inherit;
+    }
+    .card::after {
+      content: ""; position: absolute; inset: auto -30px -50px auto; width: 105px; height: 105px;
+      border-radius: 50%; background: rgba(196,167,231,.07); pointer-events: none;
+    }
+    .card:hover { transform: translateY(-2px); border-color: rgba(196,167,231,.46); }
+    .card.selected { border-color: var(--rose); background: linear-gradient(145deg, rgba(70,55,76,.86), rgba(25,23,36,.94)); }
+    .avatar-shell {
+      position: relative; width: 76px; height: 76px; border-radius: 50%; overflow: hidden;
+      display: grid; place-items: center; flex: 0 0 auto;
+      border: 2px solid rgba(235,188,186,.7);
+      background: linear-gradient(135deg, rgba(235,111,146,.65), rgba(49,116,143,.7));
+      color: white; font-size: 22px; font-weight: 850;
+      box-shadow: 0 8px 20px rgba(0,0,0,.28);
+    }
+    .avatar-shell.large { width: 112px; height: 112px; font-size: 32px; border-width: 3px; }
+    .avatar-shell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .avatar-shell .initials { position: absolute; inset: 0; display: grid; place-items: center; }
+    .avatar-shell img + .initials { visibility: hidden; }
+    .avatar-shell img.failed { display: none; }
+    .avatar-shell img.failed + .initials { visibility: visible; }
+    .card-main { min-width: 0; align-self: center; }
+    .card-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 800; color: var(--rose); }
+    .card-user { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 3px; color: var(--foam); font-size: 13px; }
+    .meta-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .chip { border-radius: 999px; padding: 5px 8px; background: rgba(144,140,170,.12); color: var(--subtle); font-size: 11px; font-weight: 700; }
+    .chip.gold { color: var(--gold); background: rgba(246,193,119,.1); }
+    .empty {
+      grid-column: 1/-1; min-height: 280px; display: grid; place-items: center; text-align: center;
+      border: 1px dashed var(--line); border-radius: 18px; color: var(--subtle);
+    }
+    .empty strong { color: var(--text); display: block; margin-bottom: 5px; }
+    .pager { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 22px; }
+    .pager span { min-width: 145px; text-align: center; color: var(--gold); font-size: 13px; }
+    .details {
+      position: sticky; top: 76px; height: calc(100vh - 76px); overflow: auto;
+      padding: 26px; border-left: 1px solid var(--line); background: rgba(25,23,36,.72);
+    }
+    .details-empty { height: 100%; display: grid; place-items: center; color: var(--subtle); text-align: center; }
+    .details-empty .orb { width: 86px; height: 86px; border-radius: 50%; margin: 0 auto 18px; background: radial-gradient(circle at 30% 25%, var(--rose), var(--iris) 48%, var(--pine)); opacity: .62; }
+    .detail-content[hidden], .details-empty[hidden] { display: none; }
+    .detail-head { display: flex; align-items: center; gap: 18px; }
+    .detail-title { min-width: 0; }
+    .detail-title h2 { margin: 0; color: var(--rose); font-size: 22px; overflow-wrap: anywhere; }
+    .detail-title p { margin: 6px 0 0; color: var(--foam); overflow-wrap: anywhere; }
+    .detail-id { margin-top: 7px; color: var(--subtle); font-size: 12px; }
+    .duration-box {
+      margin: 24px 0 18px; padding: 16px; border: 1px solid rgba(246,193,119,.36);
+      border-radius: 14px; background: rgba(246,193,119,.08);
+    }
+    .duration-box small { display: block; color: var(--subtle); margin-bottom: 6px; }
+    .duration-box strong { color: var(--gold); font-size: 18px; }
+    .field-label { display: block; margin: 17px 0 8px; color: var(--subtle); font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+    #trial-select {
+      width: 100%; min-height: 48px; padding: 0 12px; border-radius: 12px;
+      border: 1px solid var(--line); background: var(--overlay); color: var(--text); outline: none;
+    }
+    .hint { margin: 12px 0 18px; color: var(--subtle); font-size: 12px; line-height: 1.55; }
+    #check-button { width: 100%; min-height: 50px; }
+    .activity {
+      margin-top: 18px; padding: 13px 14px; min-height: 48px; border-radius: 12px;
+      background: rgba(17,16,26,.74); color: var(--subtle); font-size: 12px; line-height: 1.45;
+    }
+    dialog {
+      width: min(480px, calc(100vw - 30px)); padding: 0; border: 1px solid rgba(196,167,231,.32);
+      border-radius: 20px; background: var(--surface); color: var(--text); box-shadow: var(--shadow);
+    }
+    dialog::backdrop { background: rgba(6,5,10,.76); backdrop-filter: blur(6px); }
+    .modal { padding: 25px; }
+    .modal h2 { margin: 0 0 8px; color: var(--rose); }
+    .modal p { margin: 0; color: var(--subtle); line-height: 1.55; }
+    .confirm-summary { margin: 20px 0; padding: 15px; border-radius: 14px; background: var(--overlay); }
+    .confirm-summary strong { display: block; color: var(--gold); font-size: 20px; margin-top: 6px; }
+    .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .toast {
+      position: fixed; right: 22px; bottom: 22px; z-index: 100;
+      max-width: min(420px, calc(100vw - 44px)); padding: 13px 16px; border-radius: 13px;
+      background: var(--overlay); border: 1px solid var(--line); box-shadow: var(--shadow);
+      opacity: 0; transform: translateY(12px); pointer-events: none; transition: .2s;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.error { border-color: rgba(235,111,146,.55); color: #ffd9e2; }
+    .skeleton { position: relative; overflow: hidden; color: transparent !important; background: rgba(144,140,170,.11) !important; }
+    .skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent); animation: shimmer 1.2s infinite; }
+    @keyframes shimmer { to { transform: translateX(100%); } }
+    @media (max-width: 1080px) {
+      .shell { grid-template-columns: 1fr; }
+      .details { position: fixed; inset: 76px 0 0 auto; z-index: 15; width: min(420px, 94vw); transform: translateX(102%); transition: transform .22s; box-shadow: var(--shadow); }
+      .details.open { transform: translateX(0); }
+      .catalog { padding-bottom: 90px; }
+    }
+    @media (max-width: 720px) {
+      .topbar { flex-wrap: wrap; padding: 12px 14px; gap: 10px; }
+      .brand { flex: 1; }
+      .brand p { display: none; }
+      .search-wrap { order: 3; flex-basis: 100%; max-width: none; }
+      .shell { display: block; }
+      .catalog { padding: 16px 14px; }
+      .grid { grid-template-columns: 1fr; }
+      .details { top: 130px; height: calc(100vh - 130px); }
+      .local-pill { display: none; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark">OS</div>
+      <div><h1>OnlySnap Free Trials</h1><p>Local subscription catalog</p></div>
+    </div>
+    <div class="search-wrap">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+      <input id="search" type="search" autocomplete="off" placeholder="Search name, username or creator ID…">
+    </div>
+    <button class="ghost" id="reload-button">Reload TXT</button>
+  </header>
+
+  <main class="shell">
+    <section class="catalog">
+      <div class="summary">
+        <div><h2>Available creators</h2><p id="stats">Loading local catalog…</p></div>
+        <span class="local-pill">LOCAL · PRIVATE</span>
+      </div>
+      <div class="grid" id="creator-grid" aria-live="polite"></div>
+      <nav class="pager" aria-label="Catalog pages">
+        <button class="ghost" id="prev-button">← Previous</button>
+        <span id="page-label">Page 1 / 1</span>
+        <button class="ghost" id="next-button">Next →</button>
+      </nav>
+    </section>
+
+    <aside class="details" id="details">
+      <div class="details-empty" id="details-empty">
+        <div><div class="orb"></div><strong>Select a creator</strong><p>Real profile photos and trial codes appear here.</p></div>
+      </div>
+      <div class="detail-content" id="detail-content" hidden>
+        <div class="detail-head">
+          <div id="detail-avatar"></div>
+          <div class="detail-title">
+            <h2 id="detail-name"></h2>
+            <p id="detail-username"></p>
+            <div class="detail-id" id="detail-id"></div>
+          </div>
+        </div>
+        <div class="duration-box"><small>Total duration</small><strong id="detail-duration">Check on subscription</strong></div>
+        <label class="field-label" for="trial-select">Available trials</label>
+        <select id="trial-select"></select>
+        <p class="hint">The selected code is checked only after you press the button. A 400 response removes only that invalid code from the TXT.</p>
+        <button class="primary" id="check-button">Check + subscribe</button>
+        <div class="activity" id="activity">Waiting for a trial selection.</div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<dialog id="confirm-dialog">
+  <div class="modal">
+    <h2>Confirm free subscription</h2>
+    <p>The selected trial passed the validity check. The next action changes your OnlyFans subscriptions.</p>
+    <div class="confirm-summary"><span id="confirm-creator"></span><strong id="confirm-duration"></strong></div>
+    <div class="modal-actions">
+      <button class="ghost" id="cancel-claim">Cancel</button>
+      <button class="primary" id="confirm-claim">Subscribe free</button>
+    </div>
+  </div>
+</dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  "use strict";
+  const TOKEN = "__ONLYSNAP_TOKEN__";
+  const state = { page: 1, pageCount: 1, search: "", groups: [], selectedKey: null, pendingTrial: null, loading: false };
+  const prefetchedAvatars = new Set();
+  const prefetchingAvatars = new Map();
+  const $ = (id) => document.getElementById(id);
+  const grid = $("creator-grid");
+  const details = $("details");
+  const dialog = $("confirm-dialog");
+
+  const escapeHtml = (value) => String(value ?? "").replace(/[&<>'"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[ch]));
+  const initials = (group) => (group.name || group.username || "?").split(/\s+/).filter(Boolean).slice(0,2).map(x => x[0]).join("").toUpperCase();
+  const duration = (days) => {
+    const value = Number(days || 0);
+    if (!value) return "Not checked";
+    if (value < 30) return `${value} day${value === 1 ? "" : "s"}`;
+    return `${value} days · ~${(value / 30.44).toFixed(1)} months`;
+  };
+  const avatarSrc = (group) => {
+    const version = encodeURIComponent(group.avatarVersion || "0");
+    return `/api/avatar/${encodeURIComponent(group.username)}?token=${encodeURIComponent(TOKEN)}&v=${version}`;
+  };
+
+  const avatar = (group, large=false) => {
+    const cls = large ? "avatar-shell large" : "avatar-shell";
+    const fallback = `<span class="initials">${escapeHtml(initials(group))}</span>`;
+    if (!group.hasAvatar) return `<div class="${cls}">${fallback}</div>`;
+    return `<div class="${cls}"><img src="${avatarSrc(group)}" alt="${escapeHtml(group.name)}" loading="eager" decoding="async" fetchpriority="high" onerror="this.classList.add('failed')">${fallback}</div>`;
+  };
+
+  async function api(path, options={}) {
+    const headers = new Headers(options.headers || {});
+    headers.set("X-OnlySnap-Token", TOKEN);
+    if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+    const response = await fetch(path, {...options, headers});
+    let data = {};
+    try { data = await response.json(); } catch (_) {}
+    if (!response.ok) {
+      const error = new Error(data.message || `HTTP ${response.status}`);
+      error.status = response.status; error.data = data; throw error;
+    }
+    return data;
+  }
+
+  function toast(message, error=false) {
+    const node = $("toast");
+    node.textContent = message; node.className = `toast show${error ? " error" : ""}`;
+    clearTimeout(toast.timer); toast.timer = setTimeout(() => node.className = "toast", 3600);
+  }
+
+  function skeletons() {
+    grid.innerHTML = Array.from({length: 8}, () => `<div class="card"><div class="avatar-shell skeleton"></div><div class="card-main"><div class="card-name skeleton">Loading name</div><div class="card-user skeleton">Loading user</div><div class="meta-row"><span class="chip skeleton">trial</span></div></div></div>`).join("");
+  }
+
+  function renderCatalog(data) {
+    state.groups = data.groups || [];
+    state.page = data.page || 1; state.pageCount = data.pageCount || 1;
+    $("stats").textContent = `TXT ${data.totalTxtLinks} links · ${data.visibleLinks} available · ${data.creatorCount} creator profiles · ${data.hiddenSubscribedLinks} subscribed links hidden`;
+    $("page-label").textContent = `Page ${state.page} / ${state.pageCount} · ${data.filteredCreators} creators`;
+    $("prev-button").disabled = state.page <= 1;
+    $("next-button").disabled = state.page >= state.pageCount;
+    if (!state.groups.length) {
+      grid.innerHTML = `<div class="empty"><div><strong>No creators found</strong>Try another search or reload the TXT.</div></div>`;
+      clearDetails(); return;
+    }
+    grid.innerHTML = state.groups.map(group => `
+      <button class="card ${group.key === state.selectedKey ? "selected" : ""}" data-key="${escapeHtml(group.key)}">
+        ${avatar(group)}
+        <span class="card-main">
+          <span class="card-name">${escapeHtml(group.name || group.username)}</span>
+          <span class="card-user">@${escapeHtml(group.username)}</span>
+          <span class="meta-row"><span class="chip">ID ${escapeHtml(group.userId || "loading")}</span><span class="chip gold">${group.trialCount} trial${group.trialCount === 1 ? "" : "s"}</span></span>
+        </span>
+      </button>`).join("");
+    grid.querySelectorAll(".card").forEach(card => card.addEventListener("click", () => selectGroup(card.dataset.key)));
+    if (state.selectedKey) {
+      const selected = state.groups.find(group => group.key === state.selectedKey);
+      if (selected) renderDetails(selected); else clearDetails();
+    }
+  }
+
+  function totalDuration(group) {
+    if (!group.knownDurations) return "Check when you subscribe";
+    if (group.allDurationsKnown) return duration(group.knownDays);
+    return `${duration(group.knownDays)} known · ${group.trialCount - group.knownDurations} to check`;
+  }
+
+  function renderDetails(group) {
+    $("details-empty").hidden = true; $("detail-content").hidden = false; details.classList.add("open");
+    $("detail-avatar").innerHTML = avatar(group, true);
+    $("detail-name").textContent = group.name || group.username;
+    $("detail-username").textContent = `@${group.username}`;
+    $("detail-id").textContent = `Creator ID: ${group.userId || "loading…"}`;
+    $("detail-duration").textContent = totalDuration(group);
+    const select = $("trial-select");
+    const previous = select.value;
+    select.innerHTML = group.trials.map((trial, index) => `<option value="${escapeHtml(trial.code)}">${escapeHtml(duration(trial.days))} · Trial ${index + 1} (${escapeHtml(trial.id || trial.code)})</option>`).join("");
+    if (group.trials.some(trial => trial.code === previous)) select.value = previous;
+    $("activity").textContent = `${group.trialCount} trial${group.trialCount === 1 ? "" : "s"} available. No validity check has been sent by opening this card.`;
+  }
+
+  function clearDetails() {
+    state.selectedKey = null; $("details-empty").hidden = false; $("detail-content").hidden = true; details.classList.remove("open");
+  }
+
+  function selectGroup(key) {
+    state.selectedKey = key;
+    const group = state.groups.find(item => item.key === key);
+    if (!group) return;
+    grid.querySelectorAll(".card").forEach(card => card.classList.toggle("selected", card.dataset.key === key));
+    renderDetails(group);
+  }
+
+  async function hydrateVisibleProfiles() {
+    const usernames = state.groups.filter(group => !group.profileComplete).map(group => group.username);
+    if (!usernames.length) return;
+    try {
+      const result = await api("/api/profiles", {method:"POST", body:JSON.stringify({usernames})});
+      if (result.updated) await loadCatalog(false, false);
+    } catch {
+      // Keep the existing cards if optional profile details are unavailable.
+    }
+  }
+
+  async function prefetchNextPage(page, search, pageCount) {
+    const nextPage = page + 1;
+    if (nextPage > pageCount) return;
+    try {
+      const data = await api(`/api/catalog?page=${nextPage}&search=${encodeURIComponent(search)}`);
+      for (const group of data.groups || []) {
+        if (!group.hasAvatar) continue;
+        const src = avatarSrc(group);
+        if (prefetchedAvatars.has(src)) continue;
+        prefetchedAvatars.add(src);
+        const image = new Image();
+        image.decoding = "async";
+        image.fetchPriority = "low";
+        image.onload = () => prefetchingAvatars.delete(src);
+        image.onerror = () => {
+          prefetchedAvatars.delete(src);
+          prefetchingAvatars.delete(src);
+        };
+        prefetchingAvatars.set(src, image);
+        image.src = src;
+      }
+    } catch {
+      // The next page can load images on demand.
+    }
+  }
+
+  async function loadCatalog(showSkeleton=true, hydrate=true) {
+    if (state.loading) return;
+    state.loading = true;
+    if (showSkeleton) skeletons();
+    try {
+      const data = await api(`/api/catalog?page=${state.page}&search=${encodeURIComponent(state.search)}`);
+      renderCatalog(data);
+      if (hydrate) hydrateVisibleProfiles();
+      const renderedPage = data.page || state.page;
+      const renderedSearch = state.search;
+      const renderedPageCount = data.pageCount || state.pageCount;
+      setTimeout(
+        () => prefetchNextPage(renderedPage, renderedSearch, renderedPageCount),
+        150,
+      );
+    } catch (error) {
+      grid.innerHTML = `<div class="empty"><div><strong>Catalog unavailable</strong>${escapeHtml(error.message)}</div></div>`;
+      toast(error.message, true);
+    } finally { state.loading = false; }
+  }
+
+  async function checkSelectedTrial() {
+    const code = $("trial-select").value;
+    if (!code) return;
+    const button = $("check-button"); button.disabled = true; button.textContent = "Checking selected code…";
+    $("activity").textContent = "Sending one validity check for the selected trial.";
+    try {
+      const result = await api("/api/trials/check", {method:"POST", body:JSON.stringify({code})});
+      state.pendingTrial = result.trial;
+      $("confirm-creator").textContent = `${result.trial.name} · @${result.trial.username}`;
+      $("confirm-duration").textContent = duration(result.trial.days);
+      dialog.showModal();
+      $("activity").textContent = `Valid trial: ${duration(result.trial.days)}. Waiting for confirmation.`;
+    } catch (error) {
+      if (error.status === 410) {
+        toast("Invalid trial removed from TXT and catalog", true);
+        await loadCatalog(false, false);
+      } else if (error.status === 409) {
+        toast("Creator already subscribed and hidden", false);
+        clearDetails(); await loadCatalog(false, false);
+      } else if (error.status === 422 || error.status === 428) {
+        toast(error.message, true);
+        $("activity").textContent = `${error.message} No TXT entry was removed.`;
+      } else {
+        toast(`Check failed: ${error.message}`, true);
+        $("activity").textContent = `Check failed: ${error.message}`;
+      }
+    } finally { button.disabled = false; button.textContent = "Check + subscribe"; }
+  }
+
+  async function claimPendingTrial() {
+    if (!state.pendingTrial) return;
+    const button = $("confirm-claim"); button.disabled = true; button.textContent = "Subscribing…";
+    try {
+      const result = await api("/api/trials/claim", {method:"POST", body:JSON.stringify({code:state.pendingTrial.code})});
+      dialog.close();
+      toast(result.expiresAt ? `Subscribed · expires ${result.expiresAt}` : "Subscribed successfully");
+      state.pendingTrial = null;
+      await loadCatalog(false, false);
+    } catch (error) {
+      toast(error.message, true);
+      if (error.status === 410) {
+        dialog.close(); state.pendingTrial = null; await loadCatalog(false, false);
+      } else if (error.status === 422 || error.status === 428) {
+        $("activity").textContent = `${error.message} No TXT entry was removed.`;
+      }
+    } finally { button.disabled = false; button.textContent = "Subscribe free"; }
+  }
+
+  let searchTimer;
+  $("search").addEventListener("input", event => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { state.search = event.target.value.trim(); state.page = 1; loadCatalog(); }, 220);
+  });
+  $("prev-button").addEventListener("click", () => { if (state.page > 1) { state.page--; loadCatalog(); } });
+  $("next-button").addEventListener("click", () => { if (state.page < state.pageCount) { state.page++; loadCatalog(); } });
+  $("reload-button").addEventListener("click", async event => {
+    event.currentTarget.disabled = true;
+    try { await api("/api/reload", {method:"POST", body:"{}"}); state.page = 1; clearDetails(); await loadCatalog(); toast("TXT reloaded without checking trials"); }
+    catch (error) { toast(error.message, true); }
+    finally { event.currentTarget.disabled = false; }
+  });
+  $("check-button").addEventListener("click", checkSelectedTrial);
+  $("cancel-claim").addEventListener("click", () => { dialog.close(); state.pendingTrial = null; loadCatalog(false, false); });
+  $("confirm-claim").addEventListener("click", claimPendingTrial);
+  dialog.addEventListener("cancel", () => { state.pendingTrial = null; loadCatalog(false, false); });
+  document.addEventListener("keydown", event => { if (event.key === "Escape" && details.classList.contains("open") && !dialog.open) clearDetails(); });
+
+  loadCatalog();
+})();
+</script>
+</body>
+</html>

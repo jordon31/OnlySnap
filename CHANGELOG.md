@@ -1,6 +1,54 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+## A new look for OnlySnap before we leave 2026 behind — December 12, 2026
+
+If you're coming from **1.0.7** on Windows, double-click `!RUN.bat` as usual. This time, your browser will open.
+
+**OnlySnap 1.1.0 introduces our first browser dashboard.** It runs on your computer and brings OnlyFans and Patreon together in one window. You can sign in, pick creators, follow a download and open the finished files without going back to the terminal. If you like using the terminal, it's still there.
+
+### Your first run
+
+- If a media tool is missing or broken, the dashboard opens **Tools & setup** on startup. You choose when to install it. Anything that's already working stays in place.
+- Pick a platform in the sidebar and open **Connections**. On Windows, **Open login window** uses a separate browser profile. You don't need an extension. **Switch account** lets you sign in as someone else without signing out of your everyday browser.
+- In **Preferences**, choose a download folder for each platform. The dashboard and terminal use the same folders. You can also switch between **Daylight** and **Midnight**, the new light and dark themes.
+
+### From your creator list to your files
+
+**Creators** shows profile pictures and membership details. Press `/` to search by name or username, filter by membership and select several creators at once. If you switch over to Patreon, your OnlyFans selection will still be there when you get back.
+
+Click **Download selected**. The **Downloads** screen shows the current creator, your progress through the queue and a live activity log. Turn off **Follow latest** to read an earlier message, or use **Stop operation** to stop the queue.
+
+**Recent activity** keeps your download history for the current session. On desktop, click **Open folder** next to a creator to find the files. It takes you to the original folder even if you've changed your preferences since then.
+
+### OnlyFans Free Trials
+
+Open **Trial OnlyFans** in the sidebar to browse the catalog. Links are grouped by creator, so the same profile won't fill the page with duplicate cards. You can check a trial before deciding whether to subscribe. Subscribing takes a separate confirmation.
+
+Profile pictures load in the background without shuffling the cards around. If a check fails and OnlySnap can't tell whether the link still works, it keeps the link for later.
+
+### Faster updates on large profiles
+
+If a creator posts one new video, OnlySnap can usually find it by checking the newest posts. Each OnlyFans account keeps its own post history, so switching back to a previous account brings back its saved list.
+
+A new account may still need a full scan. That checks which posts the account can see. With the same folder and naming settings, OnlySnap can skip files already on disk and pick up missing ones. The log explains why a full scan ran. Choose **Rescan all posts** to request one for the next download.
+
+### macOS, Linux and the terminal
+
+- The launcher installs packages in the project's `.venv`. The `onlysnap`, `onlyfans` and `patreon` shortcuts pick it up automatically.
+- The terminal remains the default on macOS and Linux. To try the dashboard, run `bash './!RUN_LINUX-MAC.sh' --web`. Both interfaces offer manual sign-in.
+- The OnlyFans controls now fit in an 80×24 terminal over SSH. Press **F2** for settings or **F6** to scan all posts once.
+
+### Other fixes
+
+- Updated OnlySnap for changes to the OnlyFans feed and fixed repeated requests for the same page. An interrupted refresh keeps your last complete creator list.
+- Fixed a Windows startup freeze and a case where **Connections** got stuck on “Checking session…”.
+- OnlySnap now distinguishes expired sessions from verification requests. If OnlyFans asks for verification, complete it on OnlyFans and click **Check again**.
+
+### DRM server
+
+We moved the DRM service to a new server to reduce the extra age verification prompts some users saw with the old EU server. OnlyFans may still ask you to verify your age.
+
+[Windows setup](README.md#windows) · [macOS and Linux setup](README.md#macos-and-linux) · [Connect an account](README.md#connect-an-account)
 
 ## [1.0.7] - 2026-06-17
 
