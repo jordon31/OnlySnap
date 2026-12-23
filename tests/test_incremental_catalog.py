@@ -48,6 +48,7 @@ class IncrementalCatalogTests(unittest.TestCase):
         self.profile_requests = 0
         self.legacy_lists = False
         self.bad_pages = {}
+        self.fail_pages = set()
         self.ns = dict(globals(), CACHE_DIR=str(self.root / "account_1"),
                        _profile_cache_lock=threading.RLock(),
                        _api_request_once=self.request, print=lambda *args: None)
@@ -56,6 +57,10 @@ class IncrementalCatalogTests(unittest.TestCase):
     @property
     def cache(self):
         return Path(self.ns["CACHE_DIR"]) / "profile_42" / "cache_42.json"
+
+    @property
+    def journal(self):
+        return self.cache.with_suffix(".scan.jsonl")
 
     def media_count(self):
         return len({item["id"] for posts in self.feed.values()
@@ -79,6 +84,8 @@ class IncrementalCatalogTests(unittest.TestCase):
         page = (group, offset)
         self.pages.append(page)
         self.assertLess(len(self.pages), 40, "pagination failed to terminate")
+        if page in self.fail_pages:
+            raise ConnectionError("simulated interrupted scan")
         if page in self.bad_pages:
             return deepcopy(self.bad_pages[page])
         batch = posts[offset:offset + 100]
@@ -295,6 +302,86 @@ class IncrementalCatalogTests(unittest.TestCase):
         self.feed["photos"].insert(0, photo(352))
         self.check_feed(self.load())
         self.assertNotIn(("photos", 300), self.pages)
+
+    def test_interrupted_full_scan_resumes_from_journal(self):
+        self.fail_pages.add(("photos", 200))
+        with self.assertRaises(ConnectionError):
+            self.load()
+        self.assertFalse(self.cache.exists())
+        self.assertTrue(self.journal.exists())
+        self.assertEqual(self.pages[-1], ("photos", 200))
+        self.fail_pages.clear()
+        self.check_feed(self.load())
+        self.assertNotIn(("photos", 0), self.pages)
+        self.assertNotIn(("photos", 100), self.pages)
+        self.assertIn(("photos", 200), self.pages)
+        self.assertFalse(self.journal.exists())
+
+    def test_journal_is_discarded_when_profile_count_changes(self):
+        self.fail_pages.add(("photos", 200))
+        with self.assertRaises(ConnectionError):
+            self.load()
+        self.fail_pages.clear()
+        self.feed["photos"].insert(0, photo(351))
+        self.check_feed(self.load())
+        self.assertIn(("photos", 0), self.pages)
+        self.assertFalse(self.journal.exists())
+
+    def test_torn_journal_tail_is_dropped_before_resuming(self):
+        self.fail_pages.add(("photos", 200))
+        with self.assertRaises(ConnectionError):
+            self.load()
+        self.fail_pages.clear()
+        with self.journal.open("a", encoding="utf-8") as target:
+            target.write('{"group":"photos","query":')
+        self.check_feed(self.load())
+        self.assertNotIn(("photos", 0), self.pages)
+        self.assertNotIn(("photos", 100), self.pages)
+        self.assertIn(("photos", 200), self.pages)
+        self.assertFalse(self.journal.exists())
+
+    def test_invalid_page_is_not_saved_in_the_journal(self):
+        self.bad_pages[("photos", 200)] = {"error": 500}
+        with self.assertRaises(ValueError):
+            self.load()
+        self.bad_pages.clear()
+        self.check_feed(self.load())
+        self.assertNotIn(("photos", 0), self.pages)
+        self.assertNotIn(("photos", 100), self.pages)
+        self.assertIn(("photos", 200), self.pages)
+        self.assertFalse(self.journal.exists())
+
+    def test_large_profile_uses_smaller_post_pages(self):
+        import OnlySnapCatalog
+
+        seen = []
+
+        def fetch(group, query):
+            seen.append((group, query["limit"]))
+            return {"list": [], "hasMore": False}
+
+        OnlySnapCatalog.sync_catalog({}, 5000, fetch, log=lambda *_: None)
+        self.assertEqual({limit for _, limit in seen}, {str(OnlySnapCatalog.HEAVY_PAGE_SIZE)})
+        self.assertEqual({group for group, _ in seen}, set(POST_GROUPS))
+        seen.clear()
+        OnlySnapCatalog.sync_catalog({}, 4999, fetch, log=lambda *_: None)
+        self.assertEqual({limit for _, limit in seen}, {str(OnlySnapCatalog.PAGE_SIZE)})
+
+    def test_journal_survives_until_the_catalog_is_published(self):
+        def fail_write(*args, **kwargs):
+            raise OSError("simulated disk error")
+
+        original = self.ns["write_catalog"]
+        self.ns["write_catalog"] = fail_write
+        with self.assertRaises(OSError):
+            self.load()
+        self.ns["write_catalog"] = original
+        self.assertFalse(self.cache.exists())
+        self.assertTrue(self.journal.exists())
+        self.pages.clear()
+        self.check_feed(self.load())
+        self.assertEqual({group for group, _ in self.pages}, {"videos", "archived", "streams"})
+        self.assertFalse(self.journal.exists())
 
 
 if __name__ == "__main__":

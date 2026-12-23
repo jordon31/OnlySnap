@@ -32,6 +32,16 @@ MANAGER = None
 ERRORS = []
 SECRETS = []
 WINDOWS_JOB = None
+# Large creators return multi-megabyte post pages that routinely take 10-50+
+# seconds to generate server-side. These read-only GETs get a longer deadline
+# and bounded retries; every other API call keeps the short deadline.
+POST_PAGE_TIMEOUT = 90
+POST_PAGE_ATTEMPTS = 3
+POST_PAGE_RETRY_DELAYS = (2, 6)
+POST_PAGE_RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+POST_COLLECTION_PATH = re.compile(
+    r"/api2/v2/users/[^/]+/posts(?:/(?:photos|videos|archived|streams))?/?$"
+)
 YOTI_VERIFICATION_MESSAGE = (
     "OnlyFans requires Yoti age verification. Complete verification on OnlyFans, "
     "then check your session again."
@@ -181,6 +191,21 @@ class RequestGuard:
         emit("error", code=code, message=message)
         raise self.failure
 
+    @staticmethod
+    def _is_post_page(method, parsed):
+        # Only read-only post feeds are heavy enough to justify a longer
+        # deadline and retries. Login, session and creator-list calls stay fast.
+        return (
+            method == "get"
+            and parsed.hostname in {"onlyfans.com", "www.onlyfans.com"}
+            and bool(POST_COLLECTION_PATH.fullmatch(parsed.path))
+        )
+
+    @staticmethod
+    def _wait_before_retry(seconds):
+        if CANCELLED.wait(seconds):
+            raise EngineFailure("Stopped by user.", "cancelled")
+
     def _request(self, method, url, *args, _allow_login_400=False, **kwargs):
         if CANCELLED.is_set():
             raise EngineFailure("Stopped by user.", "cancelled")
@@ -188,22 +213,47 @@ class RequestGuard:
             raise self.failure
         parsed = urlsplit(str(url))
         is_api = parsed.hostname in {"onlyfans.com", "www.onlyfans.com", "patreon.com", "www.patreon.com"} and parsed.path.startswith("/api")
+        post_page = is_api and self._is_post_page(method, parsed)
         # Existing engine calls often supply 30 seconds. Cap that value too,
         # otherwise setdefault would leave the long timeout unchanged.
         if is_api:
-            requested_timeout = kwargs.get("timeout")
-            kwargs["timeout"] = min(requested_timeout, 20) if isinstance(requested_timeout, (int, float)) and requested_timeout > 0 else 20
+            if post_page:
+                kwargs["timeout"] = POST_PAGE_TIMEOUT
+            else:
+                requested_timeout = kwargs.get("timeout")
+                kwargs["timeout"] = min(requested_timeout, 20) if isinstance(requested_timeout, (int, float)) and requested_timeout > 0 else 20
         else:
             kwargs.setdefault("timeout", 35)
-        try:
-            response = getattr(self.delegate, method)(url, *args, **kwargs)
-        except Exception as exc:
-            if not is_api:
-                raise
-            error_name = type(exc).__name__.lower()
-            if isinstance(exc, TimeoutError) or "timeout" in error_name:
-                self.fail("The platform did not respond in time. Check your connection and retry.", "timeout")
-            self.fail("Could not reach the platform. Check your connection and retry.", "network_error")
+        attempts = POST_PAGE_ATTEMPTS if post_page else 1
+        response = None
+        for attempt in range(1, attempts + 1):
+            if CANCELLED.is_set():
+                raise EngineFailure("Stopped by user.", "cancelled")
+            if self.failure:
+                raise self.failure
+            try:
+                response = getattr(self.delegate, method)(url, *args, **kwargs)
+            except Exception as exc:
+                if not is_api:
+                    raise
+                error_name = type(exc).__name__.lower()
+                timed_out = isinstance(exc, TimeoutError) or "timeout" in error_name
+                if post_page and attempt < attempts:
+                    reason = "timed out" if timed_out else "was interrupted"
+                    log(f"Post page request {reason}. Retrying ({attempt + 1}/{attempts}).", "warning")
+                    self._wait_before_retry(POST_PAGE_RETRY_DELAYS[attempt - 1])
+                    continue
+                if timed_out:
+                    self.fail("The platform did not respond in time. Check your connection and retry.", "timeout")
+                self.fail("Could not reach the platform. Check your connection and retry.", "network_error")
+            if post_page and attempt < attempts and response.status_code in POST_PAGE_RETRY_STATUSES:
+                close = getattr(response, "close", None)
+                if callable(close):
+                    close()
+                log(f"The platform temporarily rejected a post page (HTTP {response.status_code}). Retrying ({attempt + 1}/{attempts}).", "warning")
+                self._wait_before_retry(POST_PAGE_RETRY_DELAYS[attempt - 1])
+                continue
+            break
         if is_api:
             try:
                 data = response.json()
@@ -213,8 +263,16 @@ class RequestGuard:
             # A generic 403 can be a signature or access check, not expired
             # cookies. Require an explicit authentication signal for expiry.
             error_text = json.dumps(error_payload or {}, ensure_ascii=True).lower()
+            error_code = str(error_payload.get("code", "")) if isinstance(error_payload, dict) else ""
+            wrong_user = (
+                response.status_code == 400
+                and parsed.hostname in {"onlyfans.com", "www.onlyfans.com"}
+                and (error_code == "301" or "wrong user" in error_text)
+            )
             expired = response.status_code == 401 or re.search(r"session (?:has )?expired|expired (?:session|cookie)|not authenticated|authentication required|not logged in|invalid session|unauthori[sz]ed|please log ?in", error_text)
-            if expired:
+            if expired or wrong_user:
+                if wrong_user:
+                    self.fail("OnlyFans no longer recognizes this session (wrong user). Sign in again and save fresh request headers in Connections, or use Switch account for the intended account.", "auth_expired")
                 self.fail("Your session has expired or is no longer accepted. Reconnect your account in Connections.", "auth_expired")
             if parsed.hostname in {"onlyfans.com", "www.onlyfans.com"} and parsed.path == "/api2/v2/issues/login":
                 verification_message = login_verification_message(data)

@@ -622,6 +622,24 @@ class WorkerTests(unittest.TestCase):
             worker.RequestGuard(delegate).get("https://onlyfans.com/api2/v2/users/me")
         self.assertEqual(caught.exception.code, "access_denied")
 
+    def test_onlyfans_wrong_user_400_is_an_expired_session(self):
+        for payload in (
+            {"error": {"code": 301, "message": "Wrong user."}},
+            {"error": {"message": "Wrong user."}},
+        ):
+            with self.subTest(payload=payload):
+                delegate = types.SimpleNamespace(
+                    get=lambda *args, **kwargs: types.SimpleNamespace(
+                        status_code=400, json=lambda: payload
+                    )
+                )
+                with self.assertRaises(worker.EngineFailure) as caught:
+                    worker.RequestGuard(delegate).get(
+                        "https://onlyfans.com/api2/v2/users/me"
+                    )
+                self.assertEqual(caught.exception.code, "auth_expired")
+                self.assertIn("no longer recognizes this session", str(caught.exception))
+
     def test_explicit_api_expiry_is_recognized_even_with_200_or_403(self):
         for status in (200, 403):
             delegate = types.SimpleNamespace(get=lambda *args, **kwargs: types.SimpleNamespace(status_code=status, json=lambda: {"error": {"message": "Session expired"}}))
@@ -636,6 +654,46 @@ class WorkerTests(unittest.TestCase):
                 worker.RequestGuard(types.SimpleNamespace(get=request)).get("https://onlyfans.com/api2/v2/users/me", timeout=30)
             self.assertEqual(caught.exception.code, code)
             self.assertEqual(request.call_args.kwargs["timeout"], 20)
+            self.assertEqual(request.call_count, 1)
+
+    def test_post_page_timeout_is_extended_and_retried(self):
+        response = types.SimpleNamespace(status_code=200, json=lambda: {"list": []})
+        get = Mock(side_effect=[TimeoutError(), TimeoutError(), response])
+        guard = worker.RequestGuard(types.SimpleNamespace(get=get))
+        with patch.object(worker.CANCELLED, "wait", return_value=False) as wait:
+            self.assertIs(guard.get("https://onlyfans.com/api2/v2/users/42/posts/photos", params={"limit": 100}), response)
+        self.assertEqual(get.call_count, 3)
+        self.assertEqual(wait.call_count, 2)
+        for call in get.call_args_list:
+            self.assertEqual(call.kwargs["timeout"], worker.POST_PAGE_TIMEOUT)
+        warnings = [item for item in self.events if item.get("level") == "warning"]
+        self.assertEqual(len(warnings), 2)
+        self.assertFalse(any(item["event"] == "error" for item in self.events))
+
+    def test_post_page_stops_after_bounded_retries(self):
+        get = Mock(side_effect=TimeoutError())
+        guard = worker.RequestGuard(types.SimpleNamespace(get=get))
+        with patch.object(worker.CANCELLED, "wait", return_value=False) as wait:
+            with self.assertRaises(worker.EngineFailure) as caught:
+                guard.get("https://onlyfans.com/api2/v2/users/42/posts/videos")
+        self.assertEqual(caught.exception.code, "timeout")
+        self.assertEqual(get.call_count, worker.POST_PAGE_ATTEMPTS)
+        self.assertEqual(wait.call_count, worker.POST_PAGE_ATTEMPTS - 1)
+
+    def test_post_page_retries_temporary_platform_status(self):
+        unavailable = types.SimpleNamespace(status_code=503, json=lambda: {"error": "unavailable"})
+        response = types.SimpleNamespace(status_code=200, json=lambda: {"list": []})
+        get = Mock(side_effect=[unavailable, response])
+        guard = worker.RequestGuard(types.SimpleNamespace(get=get))
+        with patch.object(worker.CANCELLED, "wait", return_value=False):
+            self.assertIs(guard.get("https://onlyfans.com/api2/v2/users/42/posts/photos"), response)
+        self.assertEqual(get.call_count, 2)
+
+    def test_single_post_refresh_keeps_the_short_timeout(self):
+        request = Mock(return_value=types.SimpleNamespace(status_code=200, json=lambda: {"id": 9}))
+        guard = worker.RequestGuard(types.SimpleNamespace(get=request))
+        guard.get("https://onlyfans.com/api2/v2/posts/9", timeout=30)
+        self.assertEqual(request.call_args.kwargs["timeout"], 20)
 
     def test_anonymous_user_response_requires_reconnection(self):
         for result in ({}, {"id": 0}, {"id": 12, "isAuth": False}):

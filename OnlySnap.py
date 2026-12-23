@@ -7,7 +7,7 @@ import shlex
 import sys
 from pathlib import Path
 
-CURRENT_VERSION = "1.1.0"
+CURRENT_VERSION = "1.1.1"
 
 
 def _port(value):

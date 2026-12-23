@@ -9,25 +9,30 @@ import sys
 import subprocess
 import json
 import shutil
-import platform as _platform_check
-if _platform_check.system() == "Darwin":
-    try:
-        from curl_cffi import requests as _cffi_requests
-        _cffi_session = _cffi_requests.Session(impersonate="chrome")
+try:
+    from curl_cffi import requests as _cffi_requests
 
-        class requests:
-            @staticmethod
-            def get(*args, **kwargs):
-                kwargs.pop('impersonate', None)
-                return _cffi_session.get(*args, **kwargs)
-            @staticmethod
-            def post(*args, **kwargs):
-                kwargs.pop('impersonate', None)
-                return _cffi_session.post(*args, **kwargs)
-            Session = _cffi_requests.Session
-    except ImportError:
-        import requests
-else:
+    class requests:
+        """Use a fresh Chrome-impersonating client per call on every platform.
+
+        Cloudflare/OnlyFans reject Python TLS fingerprints when the saved
+        headers carry a Chrome User-Agent (HTTP 403). A shared Session would
+        also keep a cookie jar that overrides the explicit Cookie header with
+        server-set cookies on later calls, so module-level functions are used
+        to keep the pasted session exact.
+        """
+        @staticmethod
+        def get(*args, **kwargs):
+            kwargs.setdefault("impersonate", "chrome")
+            return _cffi_requests.get(*args, **kwargs)
+
+        @staticmethod
+        def post(*args, **kwargs):
+            kwargs.setdefault("impersonate", "chrome")
+            return _cffi_requests.post(*args, **kwargs)
+
+        Session = _cffi_requests.Session
+except ImportError:
     import requests
 import time
 import datetime as dt
@@ -1748,6 +1753,9 @@ else:
 URL = "https://onlyfans.com"
 API_URL = "/api2/v2"
 APP_TOKEN = "33d57ade8c02dbc5a333db99ff9ae26a"
+# Large creators' post pages can take 10-30+ seconds to arrive. Keep normal
+# API calls fast, but allow post collections the time they actually need.
+POST_PAGE_TIMEOUT = 90
 
 # Signing rules extracted from the matching official web-client revision.  The
 # public dynamic-rules mirror can lag behind a client rollout, so prefer this
@@ -1764,12 +1772,37 @@ CAPTURED_DYNAMIC_RULESETS = {
         ],
         "checksum_constant": 148,
         "app_token": APP_TOKEN,
-    }
+    },
+    "202612221514-55f128706a": {
+        "static_param": "K0uTqWktokZMEB3fKr8gxUYJ2uKFPddt",
+        "format": "70042:{}:{:x}:6b2a93ea",
+        # Only the sum is significant; duplicate indexes are intentional.
+        "checksum_indexes": [
+            1, 2, 2, 3, 5, 6, 6, 8, 9, 11, 15, 18, 19, 19,
+            20, 21, 23, 24, 26, 28, 28, 30, 31, 31, 33, 34, 37,
+            38, 38, 38, 38, 38,
+        ],
+        "checksum_constant": -60,
+        "app_token": APP_TOKEN,
+    },
 }
 DYNAMIC_RULES_URL = (
     "https://raw.githubusercontent.com/"
     "DATAHOARDERS/dynamic-rules/main/onlyfans.json"
 )
+# The web client fetches x-hash from /hash/?u=<user-id> (10s cache) without
+# credentials. A saved x-hash is bound to the client IP at fetch time; sending
+# an old one makes OnlyFans sign CDN URLs for the previous IP, so CloudFront
+# rejects them with HTTP 403.
+# x-bc is different: the web client fetches /key/ once, stores it in
+# localStorage ("bcTokenSha") and mirrors it in the fp cookie, then reuses it
+# on every request. It is part of the saved session identity; replacing it
+# with a new /key/ token makes OnlyFans reject the session with HTTP 400
+# code 301 "Wrong user." and invalidate the browser login.
+CDN_HASH_URL = "https://cdn2.onlyfans.com/hash/"
+CDN_KEY_URL = "https://cdn2.onlyfans.com/key/"
+CDN_HASH_TTL = 10.0
+CDN_KEY_TTL = 600.0
 
 # user info from /users/me
 USER_INFO = {}
@@ -1922,15 +1955,19 @@ def create_auth():
     except Exception:
         raise Exception("Missing Auth.json (Please configure it in Site/Configs/OnlyFans)")
 
+    # Never forward the browser's Cloudflare cookies (__cf_bm/_cfuvid): they are
+    # bound to the browser TLS/JS session and a copied value from a different
+    # client stack can make Cloudflare answer 403. The API needs the OnlyFans
+    # session cookies only.
     cookies = {
         "sess": ljson.get("sess"),
         "auth_id": ljson.get("user-id"),
         "st": ljson.get("st"),
-        "lang": "en",
+        "lang": ljson.get("lang") or "en",
         "fp": ljson.get("fp"),
-        "__cf_bm": ljson.get("cf_bm"),
-        "_cfuvid": ljson.get("cfuvid")
     }
+    if ljson.get("csrf"):
+        cookies["csrf"] = ljson["csrf"]
     
     cookie_str = "; ".join([f"{k}={v}" for k, v in cookies.items() if v])
 
@@ -1938,10 +1975,15 @@ def create_auth():
         "Accept": "application/json, text/plain, */*",
         "User-Agent": ljson["user-agent"],
         "Accept-Encoding": "gzip, deflate",
+        "Referer": "https://onlyfans.com/",
         "user-id": ljson["user-id"],
+        # Keep the browser's stored bcTokenSha: rotating x-bc breaks the
+        # session identity and causes "Wrong user." (400/301).
         "x-bc": ljson["x-bc"],
         "x-of-rev": ljson.get("x-of-rev", ""),
-        "x-hash": ljson.get("x-hash", ""),
+        # Deliberately do not load the saved x-hash: it expires and is tied to
+        # the IP that fetched it. build_signed_headers refreshes it per request.
+        "x-hash": "",
         "Cookie": cookie_str,
         "app-token": APP_TOKEN,
     }
@@ -2001,6 +2043,11 @@ def convert_to_mp4(input_path):
         pass
 
 _api_sign_lock = threading.Lock()
+_cdn_token_lock = threading.Lock()
+_cdn_token_cache = {
+    "hash": {"cache_key": "", "value": "", "expires": 0.0},
+    "key": {"cache_key": "", "value": "", "expires": 0.0},
+}
 _profile_cache_lock = threading.RLock()
 _trial_file_lock = threading.Lock()
 _trial_cache_lock = threading.Lock()
@@ -2020,28 +2067,140 @@ def _dynamic_rules_are_valid(rules):
     )
 
 
+def _captured_dynamic_rules(revision):
+    rules = CAPTURED_DYNAMIC_RULESETS.get(revision)
+    if not rules:
+        return None
+    result = dict(rules)
+    # The x-of-rev header must describe the ruleset used to sign the request.
+    result["x-of-rev"] = revision
+    return result
+
+
+def _revision_is_newer(candidate, current):
+    return bool(candidate) and (not current or str(candidate) > str(current))
+
+
 def load_dynamic_rules():
-    """Load rules without letting a delayed public mirror beat a matching build."""
-    revision = ""
+    """Pick a ruleset whose revision matches the header we will send.
+
+    OnlyFans rejects requests signed with an outdated revision (403/400) and
+    can invalidate the browser session afterwards. Captured rulesets are tied
+    to a known x-of-rev; the public mirror often lags behind and does not
+    declare a revision, so an undated mirror entry is never preferred over a
+    captured ruleset. The saved Auth.json revision may also be older than the
+    current web build, so the newest captured revision wins.
+    """
     try:
         revision = str(API_HEADER.get("x-of-rev", "")).strip()
     except Exception:
-        pass
+        revision = ""
+    captured_revisions = sorted(CAPTURED_DYNAMIC_RULESETS)
+    newest_revision = captured_revisions[-1] if captured_revisions else ""
 
-    captured = CAPTURED_DYNAMIC_RULESETS.get(revision)
-    if captured:
-        return dict(captured)
+    # Saved headers from a newer web build than anything captured: accept only
+    # a mirror entry that names that (or a newer) revision.
+    if _revision_is_newer(revision, newest_revision):
+        try:
+            downloaded = requests.get(DYNAMIC_RULES_URL, timeout=5).json()
+            if _dynamic_rules_are_valid(downloaded):
+                downloaded_revision = str(downloaded.get("x-of-rev", "")).strip()
+                if _revision_is_newer(downloaded_revision, newest_revision):
+                    result = dict(downloaded)
+                    result["x-of-rev"] = downloaded_revision
+                    return result
+        except Exception:
+            pass
 
+    if newest_revision:
+        return _captured_dynamic_rules(newest_revision)
+
+    # Kept for completeness if the bundled table is ever emptied.
     try:
         downloaded = requests.get(DYNAMIC_RULES_URL, timeout=5).json()
         if _dynamic_rules_are_valid(downloaded):
-            return downloaded
+            result = dict(downloaded)
+            if revision:
+                result["x-of-rev"] = revision
+            return result
     except Exception:
         pass
-
-    # Offline fallback. It is preferable to a crash and will be selected
-    # automatically only when no revision-specific or downloaded rules exist.
     return dict(next(reversed(CAPTURED_DYNAMIC_RULESETS.values())))
+
+
+def _fetch_cdn_token(url):
+    """Fetch a short-lived browser token from the unauthenticated CDN endpoint."""
+    headers = {
+        "User-Agent": str(API_HEADER.get("User-Agent") or "Mozilla/5.0"),
+        "Accept": "*/*",
+    }
+    try:
+        response = requests.get(url, headers=headers, timeout=10)
+        if response.status_code == 200:
+            value = str(response.text or "").strip()
+            if value and len(value) <= 512 and not any(ch.isspace() for ch in value):
+                return value
+    except Exception:
+        logging.debug("Unable to refresh OnlyFans CDN token")
+    return ""
+
+
+def _cached_cdn_token(kind, url, cache_key="", force=False, ttl=CDN_HASH_TTL):
+    now = time.monotonic()
+    with _cdn_token_lock:
+        entry = _cdn_token_cache[kind]
+        if (
+            not force
+            and entry.get("value")
+            and entry.get("cache_key") == cache_key
+            and entry.get("expires", 0.0) > now
+        ):
+            return entry["value"]
+        value = _fetch_cdn_token(url)
+        _cdn_token_cache[kind] = {
+            "cache_key": cache_key,
+            "value": value,
+            "expires": now + ttl,
+        }
+        return value
+
+
+def get_fresh_x_hash(force=False):
+    """Return the current IP-bound x-hash, refreshing it like the web client.
+
+    The saved value in Auth.json must never be sent: OnlyFans uses it to bind
+    CDN signatures to the client IP, so a stale hash makes every media URL
+    resolve to 403 after an IP change. If the CDN endpoint is unavailable the
+    header is omitted rather than reusing a stale value.
+    """
+    user_id = str(API_HEADER.get("user-id") or "").strip()
+    if not user_id:
+        return ""
+    return _cached_cdn_token(
+        "hash",
+        f"{CDN_HASH_URL}?u={user_id}",
+        cache_key=user_id,
+        force=force,
+        ttl=CDN_HASH_TTL,
+    )
+
+
+def get_fresh_x_bc(force=False):
+    """Return the browser's saved x-bc device token.
+
+    The web client stores the /key/ token in localStorage ("bcTokenSha") and
+    reuses it for the whole session; OnlyFans binds the login to it. Only
+    fetch a token when the saved headers have none.
+    """
+    saved = str(API_HEADER.get("x-bc") or "").strip()
+    if saved:
+        return saved
+    return _cached_cdn_token(
+        "key",
+        CDN_KEY_URL,
+        force=force,
+        ttl=CDN_KEY_TTL,
+    )
 
 
 def build_signed_headers(link, queryParams=None):
@@ -2075,12 +2234,24 @@ def build_signed_headers(link, queryParams=None):
         sha_1_sign, abs(checksum)
     )
     headers["time"] = unixtime
-    if dynamic_rules.get("x-of-rev"):
-        headers["x-of-rev"] = dynamic_rules["x-of-rev"]
-    if dynamic_rules.get("x-hash"):
-        headers["x-hash"] = dynamic_rules["x-hash"]
+    # The revision header must always describe the ruleset that signed this
+    # request, never a stale value copied in Auth.json.
+    rules_revision = str(dynamic_rules.get("x-of-rev") or "").strip()
+    if rules_revision:
+        headers["x-of-rev"] = rules_revision
+    else:
+        headers.pop("x-of-rev", None)
     if dynamic_rules.get("app_token"):
         headers["app-token"] = dynamic_rules["app_token"]
+
+    x_bc = get_fresh_x_bc()
+    if x_bc:
+        headers["x-bc"] = x_bc
+    x_hash = get_fresh_x_hash()
+    if x_hash:
+        headers["x-hash"] = x_hash
+    else:
+        headers.pop("x-hash", None)
     return headers
 
 
@@ -2117,30 +2288,35 @@ def _prepare_api_params(endpoint, params):
     return params
 
 
+def _send_api_request(endpoint, params, postdata, headers, method, timeout):
+    if postdata is None:
+        return requests.get(
+            URL + API_URL + endpoint,
+            headers=headers,
+            params=params,
+            timeout=timeout,
+        )
+    headers = {**headers, "Origin": "https://onlyfans.com"}
+    return requests.post(
+        URL + API_URL + endpoint,
+        headers=headers,
+        params=params,
+        data=postdata,
+        timeout=timeout,
+    )
+
+
 def _api_request_once(endpoint, params, postdata=None):
-    headers = build_signed_headers(endpoint, params)
     method = "GET" if postdata is None else "POST"
+    timeout = POST_PAGE_TIMEOUT if _is_post_collection_endpoint(endpoint) else 30
     logging.debug(
         "OnlyFans API request: method=%s endpoint=%s params=%s",
         method,
         endpoint,
         sorted(params.keys()),
     )
-    if postdata is None:
-        response = requests.get(
-            URL + API_URL + endpoint,
-            headers=headers,
-            params=params,
-            timeout=30,
-        )
-    else:
-        response = requests.post(
-            URL + API_URL + endpoint,
-            headers=headers,
-            params=params,
-            data=postdata,
-            timeout=30,
-        )
+    headers = build_signed_headers(endpoint, params)
+    response = _send_api_request(endpoint, params, postdata, headers, method, timeout)
 
     logging.debug(
         "OnlyFans API response: method=%s endpoint=%s status=%s",
@@ -2148,6 +2324,27 @@ def _api_request_once(endpoint, params, postdata=None):
         endpoint,
         response.status_code,
     )
+    if response.status_code in (401, 403):
+        # Browser tokens rotate. Force-refresh them and retry once before
+        # treating the session as expired.
+        previous_hash = headers.get("x-hash", "")
+        previous_bc = headers.get("x-bc", "")
+        refreshed_hash = get_fresh_x_hash(force=True)
+        refreshed_bc = get_fresh_x_bc(force=True)
+        if (
+            (refreshed_hash and refreshed_hash != previous_hash)
+            or (refreshed_bc and refreshed_bc != previous_bc)
+        ):
+            headers = build_signed_headers(endpoint, params)
+            response = _send_api_request(
+                endpoint, params, postdata, headers, method, timeout
+            )
+            logging.debug(
+                "OnlyFans API retry response: method=%s endpoint=%s status=%s",
+                method,
+                endpoint,
+                response.status_code,
+            )
     if response.status_code in (401, 403):
         print(f"\n❌ COOKIES EXPIRED! (HTTP {response.status_code})")
         print("   Run the cookie scraper to refresh: python3 Site/cookie-onlyfans.py")
@@ -3185,7 +3382,7 @@ def trial_get_avatar_http_session():
     with _trial_avatar_http_session_lock:
         if _trial_avatar_http_session is not None:
             return _trial_avatar_http_session
-        if system == "Darwin" and "_cffi_requests" in globals():
+        if "_cffi_requests" in globals():
             _trial_avatar_http_session = _cffi_requests.Session(
                 impersonate="chrome"
             )
@@ -3359,7 +3556,7 @@ def update_cache_if_subs_changed():
 def load_post_catalog(profile_id, *, profile_info=None, force_full=False, full_scan_days=7,
                       log=print, cancelled=None):
     """Sync only the current account's post metadata, before checking local files."""
-    from OnlySnapCatalog import media_count, sync_catalog
+    from OnlySnapCatalog import ScanJournal, media_count, sync_catalog
     from OnlySnapSync import ScanStopped
 
     def check_stop():
@@ -3385,13 +3582,15 @@ def load_post_catalog(profile_id, *, profile_info=None, force_full=False, full_s
 
     check_stop()
     cached = read_catalog(profile_cache_file)
+    journal = ScanJournal(os.path.splitext(profile_cache_file)[0] + ".scan.jsonl")
     catalog = sync_catalog(cached, count, fetch_page, force_full=force_full,
-                           full_scan_days=full_scan_days, log=log)
+                           full_scan_days=full_scan_days, log=log, journal=journal)
     check_stop()
     if catalog is not cached:
         with _profile_cache_lock:
             check_stop()
             write_catalog(profile_cache_file, catalog, cancelled=cancelled)
+        journal.clear()
     return catalog
 
 
@@ -3588,9 +3787,13 @@ def get_widevine_keys(pssh_b64, media_id, post_id, cookies_override=None, is_cha
             "post_id": str(post_id),
             "user_id": str(API_HEADER["user-id"]),
             "user_agent": API_HEADER["User-Agent"],
-            "x_bc": API_HEADER.get("x-bc", ""),
-            "x_hash": API_HEADER.get("x-hash", ""),
-            "x_of_rev": API_HEADER.get("x-of-rev", ""),
+            "x_bc": get_fresh_x_bc(),
+            "x_hash": get_fresh_x_hash(),
+            "x_of_rev": (
+                (globals().get("dynamic_rules") or {}).get("x-of-rev")
+                if isinstance(globals().get("dynamic_rules"), dict)
+                else ""
+            ) or API_HEADER.get("x-of-rev", ""),
             "app_token": API_HEADER.get("app-token", APP_TOKEN),
             "cookie": final_cookies,
             "is_chat": is_chat

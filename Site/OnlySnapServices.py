@@ -142,9 +142,12 @@ def parse_cookies(text):
     return cookies
 
 
+# Cloudflare bot cookies (__cf_bm/_cfuvid) are deliberately not stored: they
+# belong to the browser TLS/IP session, not to the OnlyFans API session, and
+# forwarding a copied value from the Python client can trigger HTTP 403.
 _HEADER_KEYS = {
     "cookie", "user-agent", "user-id", "x-bc", "x-hash", "x-of-rev",
-    "x-csrf-signature", "sess", "st", "fp", "cf_bm", "cfuvid", "session_id",
+    "x-csrf-signature", "sess", "st", "fp", "csrf", "lang", "session_id",
 }
 
 
@@ -179,7 +182,7 @@ def parse_headers(platform, raw):
                 if line.lower() in _HEADER_KEYS and index + 1 < len(lines):
                     raw[line.lower()] = lines[index + 1].strip()
                     index += 1
-                elif re.match(r"^(?:sess|session_id|auth_id|__cf_bm|fp)=", line) and "cookie" not in raw:
+                elif re.match(r"^(?:sess|session_id|auth_id|fp|csrf|st|lang)=", line) and "cookie" not in raw:
                     raw["cookie"] = line
                 index += 1
     if not isinstance(raw, dict):
@@ -203,9 +206,8 @@ def parse_headers(platform, raw):
     cookies = parse_cookies(data.get("cookie", ""))
     if platform == "onlyfans":
         result = {key: data.get(key, "") for key in
-                  ("user-agent", "user-id", "x-bc", "x-hash", "x-of-rev", "sess", "st", "cf_bm", "cfuvid", "fp")}
-        for field, cookie in (("sess", "sess"), ("st", "st"), ("cf_bm", "__cf_bm"),
-                              ("cfuvid", "_cfuvid"), ("fp", "fp")):
+                  ("user-agent", "user-id", "x-bc", "x-hash", "x-of-rev", "sess", "st", "fp", "csrf", "lang")}
+        for field, cookie in (("sess", "sess"), ("st", "st"), ("fp", "fp"), ("csrf", "csrf"), ("lang", "lang")):
             result[field] = cookies.get(cookie, result[field])
         result["user-id"] = data.get("user-id") or cookies.get("auth_id", "")
         # fp is a cookie fingerprint, not a reliable replacement for the x-bc
@@ -384,11 +386,19 @@ def _browser_response_auth(platform, response, allowed_hosts):
         identity = str(identity)
         if not identity.isascii() or not identity.isdigit() or not identity.strip("0"):
             return None
+        # The current web client signs /users/me as an anonymous bootstrap
+        # request: no user-id header (sig user 0), while the auth_id cookie
+        # identifies the account. Accept either the header or the cookie, but
+        # never a request that carries neither or disagrees with the response.
         request_identity = str(headers.get("user-id", "")).strip()
-        if identity != request_identity or identity != parsed["user-id"]:
+        cookie_identity = str(parse_cookies(headers.get("cookie", "")).get("auth_id") or "").strip()
+        if identity != parsed["user-id"]:
             return None
-        cookie_identity = parse_cookies(headers.get("cookie", "")).get("auth_id")
+        if request_identity and identity != request_identity:
+            return None
         if cookie_identity and identity != cookie_identity:
+            return None
+        if not request_identity and not cookie_identity:
             return None
     return parsed
 

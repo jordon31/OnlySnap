@@ -115,6 +115,37 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(data["x-bc"], "fingerprint")
         self.assertEqual(data["fp"], "other-cookie-value")
 
+    def test_onlyfans_session_captures_csrf_and_language_cookies(self):
+        raw = OF_HEADERS.replace(
+            "fp=fingerprint",
+            "fp=fingerprint; csrf=test-csrf; st=test-state; lang=it",
+        )
+        data = services.parse_headers("onlyfans", raw)
+        self.assertEqual(data["csrf"], "test-csrf")
+        self.assertEqual(data["st"], "test-state")
+        self.assertEqual(data["lang"], "it")
+        self.assertEqual(data, services.parse_headers("onlyfans", json.dumps(data)))
+
+    def test_cloudflare_bot_cookies_are_not_stored_in_session(self):
+        raw = OF_HEADERS.replace(
+            "Cookie: sess=test-session; auth_id=12345; fp=fingerprint",
+            "Cookie: sess=test-session; auth_id=12345; st=state; fp=fingerprint; __cf_bm=cf-value; _cfuvid=cf-uvid",
+        ) + "\ncf_bm: header-cf-value\ncfuvid: header-cf-uvid"
+        data = services.parse_headers("onlyfans", raw)
+        self.assertEqual(data["sess"], "test-session")
+        self.assertEqual(data["st"], "state")
+        self.assertEqual(data["fp"], "fingerprint")
+        self.assertNotIn("cf_bm", data)
+        self.assertNotIn("cfuvid", data)
+        self.assertNotIn("cf-value", json.dumps(data))
+        self.assertNotIn("cf-uvid", json.dumps(data))
+        # JSON pastes (including an older Auth.json) must drop them as well.
+        parsed_json = services.parse_headers("onlyfans", json.dumps({
+            **data, "cf_bm": "cf-value", "cfuvid": "cf-uvid",
+        }))
+        self.assertNotIn("cf_bm", parsed_json)
+        self.assertNotIn("cfuvid", parsed_json)
+
     def test_mixed_onlyfans_accounts_are_rejected(self):
         with self.assertRaisesRegex(services.ServiceError, "different sessions"):
             services.save_auth("onlyfans", OF_HEADERS.replace("auth_id=12345", "auth_id=67890"))
@@ -322,7 +353,10 @@ class SessionTests(unittest.TestCase):
             self._login_response(payload=[{"id": 12345}]),
             self._login_response(url="https://onlyfans.com/api2/v2/chats"),
             self._login_response(url="https://elsewhere.example/api2/v2/users/me"),
-            self._login_response(headers={key: value for key, value in accepted_headers.items() if key != "user-id"}),
+            self._login_response(headers={
+                **{key: value for key, value in accepted_headers.items() if key != "user-id"},
+                "cookie": "sess=another-session",
+            }),
             self._login_response(headers={**accepted_headers, "cookie": "sess=another-session; auth_id=67890"}),
         ]
         broken_json = self._login_response()
@@ -337,6 +371,25 @@ class SessionTests(unittest.TestCase):
             services.capture_browser_auth("onlyfans")
         final.json.assert_called_once()
         save.assert_called_once()
+
+    def test_auto_capture_accepts_current_web_users_me_bootstrap_without_user_id_header(self):
+        response = self._login_response(headers={
+            "user-agent": "Mozilla/5.0 test-browser",
+            "x-bc": "browser-bc-token",
+            "cookie": "fp=browser-bc-token; lang=it; csrf=browser-csrf; st=browser-st; sess=browser-session; auth_id=12345",
+        }, payload={"id": 12345, "isAuth": True})
+        modules, _ = self._fake_browser(responses=[response])
+        status = {"playwright_installed": True, "available": [{"id": "chrome", "name": "Chrome", "path": "fake"}]}
+        with patch.dict(sys.modules, modules), patch.object(services, "ROOT", self.directory), \
+                patch.object(services, "_manual_only", return_value=False), patch.object(services, "browser_status", return_value=status):
+            result = services.capture_browser_auth("onlyfans", browser="auto")
+        self.assertTrue(result["configured"])
+        saved = services._load_json(services._auth_path("onlyfans"))
+        self.assertEqual(saved["user-id"], "12345")
+        self.assertEqual(saved["x-bc"], "browser-bc-token")
+        self.assertEqual(saved["csrf"], "browser-csrf")
+        self.assertEqual(saved["lang"], "it")
+        self.assertEqual(saved["st"], "browser-st")
 
     def test_rejected_account_response_times_out_without_replacing_saved_auth(self):
         services.save_auth("onlyfans", OF_HEADERS)
